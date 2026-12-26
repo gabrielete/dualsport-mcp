@@ -199,6 +199,50 @@ Pre-downloads the OSM tile for a given location.
 
 ---
 
+## Example session
+
+> **User:** Plan an offroad route from Castilleja de Guzmán to the Puente de los Alemanes near Nerva — the old railway bridge by the dam.
+
+**Claude** calls `routeOffroad("Castilleja de Guzmán", "37.70645,-6.47910")` and gets:
+
+```
+Castilleja de Guzmán → 37.70645,-6.47910
+Distance: 79.2 km | Est. time: 97 min | Ascent: +1084m
+Offroad: 93%
+
+Surface:
+track/grade2: 32.1km (41%)
+track/grade3: 18.4km (23%)
+path: 10.9km (14%)
+unclassified: 5.0km (6%)
+...
+
+GPX path: /home/gabrielete/gpx/dualsport_route_1751234567890.gpx
+GPX URL: https://dual-sport.gabrielete.com/gpx/dualsport_route_1751234567890.gpx
+Map: https://www.google.com/maps/dir/...
+
+Detours detected (fix with routeRoad + cropGpx + joinGpx):
+  - mid: 37.69441,-6.49832 · 4.5km to advance 1.6km
+```
+
+A detour of 4.5 km to advance 1.6 km near the end of the route — a classic OSM dead-end on the old mine railway. Claude fixes it automatically:
+
+1. `routeRoad("37.68950,-6.50100", "37.70100,-6.48300")` → road bypass GPX (3.1 km via A-476)
+2. `cropGpx(mainGpx, "Castilleja de Guzmán", "37.68950,-6.50100")` → offroad section before detour
+3. `cropGpx(mainGpx, "37.70100,-6.48300", "37.70645,-6.47910")` → final approach on the old railway track
+4. `joinGpx([before, bypass, final])` → clean combined route
+
+**Claude replies:**
+
+> Route ready: 76.5 km, 93% offroad, +999m ascent.
+>
+> The last few kilometres follow the old Peña del Hierro–Castillo mine railway from the east, arriving at the bridge on foot. Leave the bike at **37.70645, −6.47910** — the east end of the Puente de los Alemanes. The bridge is ~140 m long, stone arches, no railings; cross on foot.
+>
+> **GPX:** https://dual-sport.gabrielete.com/gpx/dualsport_joined_1751234599123.gpx
+> **Map:** https://www.google.com/maps/dir/...
+
+---
+
 ## Routing profile
 
 The `dualsport.brf` profile costs:
