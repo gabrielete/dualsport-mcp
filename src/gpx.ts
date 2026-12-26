@@ -9,14 +9,20 @@ export interface TrackPoint {
 
 export function parseTrackPoints(gpxText: string): TrackPoint[] {
   const points: TrackPoint[] = [];
-  // Match trkpt in both attribute orders
-  const trkptRe = /<trkpt\b[^>]*lat="([^"]+)"[^>]*lon="([^"]+)"[^>]*>([\s\S]*?)<\/trkpt>/g;
+  // Capture the full attribute string and inner content separately,
+  // then extract lat/lon regardless of attribute order.
+  const trkptRe = /<trkpt\b([^>]*?)>([\s\S]*?)<\/trkpt>/g;
   let m;
   while ((m = trkptRe.exec(gpxText)) !== null) {
-    const eleM = /<ele>([^<]+)<\/ele>/.exec(m[3]);
+    const attrs = m[1];
+    const inner = m[2];
+    const latM = /\blat="([^"]+)"/.exec(attrs);
+    const lonM = /\blon="([^"]+)"/.exec(attrs);
+    if (!latM || !lonM) continue;
+    const eleM = /<ele>([^<]+)<\/ele>/.exec(inner);
     points.push({
-      lat: parseFloat(m[1]),
-      lon: parseFloat(m[2]),
+      lat: parseFloat(latM[1]),
+      lon: parseFloat(lonM[1]),
       ele: eleM ? parseFloat(eleM[1]) : undefined,
     });
   }
@@ -90,10 +96,13 @@ export async function cropGpxFile(
 ): Promise<string> {
   const text = await readFile(gpxPath, "utf8");
   const pts = parseTrackPoints(text);
+  if (pts.length === 0) throw new Error(`cropGpx: no track points found in ${gpxPath}`);
   const fromIdx = nearestIdx(pts, from);
   const toIdx = nearestIdx(pts, to, fromIdx);
+  const cropped = pts.slice(fromIdx, toIdx + 1);
+  process.stderr.write(`cropGpx: ${pts.length} pts → kept ${cropped.length} (idx ${fromIdx}–${toIdx})\n`);
   const outPath = newGpxPath("crop");
-  await writeFile(outPath, buildGpx(pts.slice(fromIdx, toIdx + 1)));
+  await writeFile(outPath, buildGpx(cropped));
   scheduleDelete(outPath);
   return outPath;
 }
@@ -101,10 +110,14 @@ export async function cropGpxFile(
 export async function joinGpxFiles(gpxPaths: string[]): Promise<string> {
   const all: TrackPoint[] = [];
   for (const p of gpxPaths) {
-    all.push(...parseTrackPoints(await readFile(p, "utf8")));
+    const pts = parseTrackPoints(await readFile(p, "utf8"));
+    if (pts.length === 0) throw new Error(`joinGpx: no track points found in ${p}`);
+    process.stderr.write(`joinGpx: ${p} → ${pts.length} pts\n`);
+    all.push(...pts);
   }
   const outPath = newGpxPath("joined");
   await writeFile(outPath, buildGpx(all));
   scheduleDelete(outPath);
+  process.stderr.write(`joinGpx: wrote ${all.length} total pts to ${outPath}\n`);
   return outPath;
 }
