@@ -10,6 +10,11 @@ const JAVA = process.platform === "darwin"
   : "/usr/bin/java";
 const PORT = 17778;
 
+function slugify(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 let serverProcess: ChildProcess | null = null;
 
 export async function ensureServer(): Promise<void> {
@@ -118,7 +123,8 @@ function detectDetours(coords: number[][], windowKm = 5, ratio = 3): Detour[] {
 export async function route(
   fromLon: number, fromLat: number,
   toLon: number, toLat: number,
-  profile = "dualsport"
+  profile = "dualsport",
+  name = ""
 ): Promise<RouteResult> {
   await ensureSegment(fromLat, fromLon);
   await ensureSegment(toLat, toLon);
@@ -168,9 +174,12 @@ export async function route(
   const gpxParams = new URLSearchParams({ ...Object.fromEntries(params), format: "gpx" });
   const gpxRes = await fetch(`http://localhost:${PORT}/brouter?${gpxParams}`);
   const gpxDir = process.platform === "darwin" ? `${process.env.HOME}/Desktop` : `${process.env.HOME}/gpx`;
-  const gpxFilename = `dualsport_route_${Date.now()}.gpx`;
+  const slug = name ? slugify(name) + "_" : "";
+  const gpxFilename = `${slug}${Date.now()}.gpx`;
   const gpxPath = `${gpxDir}/${gpxFilename}`;
-  await writeFile(gpxPath, await gpxRes.text());
+  let gpxText = await gpxRes.text();
+  if (name) gpxText = gpxText.replace(/<name>[^<]*<\/name>/, `<name>${name}</name>`);
+  await writeFile(gpxPath, gpxText);
   setTimeout(() => import("node:fs/promises").then(fs => fs.unlink(gpxPath).catch(() => {})), 30 * 60 * 1000);
 
   const gpxUrl = process.env.GPX_BASE_URL ? `${process.env.GPX_BASE_URL}/${gpxFilename}` : gpxPath;

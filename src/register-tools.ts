@@ -35,10 +35,11 @@ export function registerTools(server: McpServer): void {
     {
       from: z.string().describe('Origin: place name ("Seville") or "lat,lon"'),
       to: z.string().describe('Destination: place name ("Ayamonte") or "lat,lon"'),
+      name: z.string().optional().describe('Descriptive name for the GPX file and track, e.g. "Castilleja-Nerva-offroad"'),
     },
-    async ({ from, to }) => {
+    async ({ from, to, name = "" }) => {
       const [fromPt, toPt] = await Promise.all([geocode(from), geocode(to)]);
-      const result = await route(fromPt.lon, fromPt.lat, toPt.lon, toPt.lat, "dualsport");
+      const result = await route(fromPt.lon, fromPt.lat, toPt.lon, toPt.lat, "dualsport", name);
 
       const top = Object.entries(result.surfaceBreakdown)
         .sort(([, a], [, b]) => b - a)
@@ -83,10 +84,11 @@ export function registerTools(server: McpServer): void {
     {
       from: z.string().describe('"lat,lon" of bypass start'),
       to: z.string().describe('"lat,lon" of bypass end'),
+      name: z.string().optional().describe('Descriptive name for the bypass GPX, e.g. "bypass-cañada-real"'),
     },
-    async ({ from, to }) => {
+    async ({ from, to, name = "" }) => {
       const [fromPt, toPt] = await Promise.all([geocode(from), geocode(to)]);
-      const result = await route(fromPt.lon, fromPt.lat, toPt.lon, toPt.lat, "car-eco");
+      const result = await route(fromPt.lon, fromPt.lat, toPt.lon, toPt.lat, "car-eco", name);
 
       return {
         content: [
@@ -111,13 +113,14 @@ export function registerTools(server: McpServer): void {
       gpxPath: z.string().describe("Local file path to the GPX file (from gpxPath field in a previous tool result)"),
       from: z.string().describe('"lat,lon" of the start of the section to keep'),
       to: z.string().describe('"lat,lon" of the end of the section to keep'),
+      name: z.string().optional().describe('Descriptive name for the cropped GPX, e.g. "castilleja-coria-tramo1"'),
     },
-    async ({ gpxPath, from, to }) => {
+    async ({ gpxPath, from, to, name = "" }) => {
       const parseCoord = (s: string) => {
         const [lat, lon] = s.split(",").map(Number);
         return { lat, lon };
       };
-      const outPath = await cropGpxFile(gpxPath, parseCoord(from), parseCoord(to));
+      const outPath = await cropGpxFile(gpxPath, parseCoord(from), parseCoord(to), name);
       return {
         content: [
           {
@@ -134,9 +137,10 @@ export function registerTools(server: McpServer): void {
     "Concatenate multiple GPX files into one track. Use to merge offroad sections with a road bypass after using cropGpx. Pass paths in the order they should appear in the final track.",
     {
       gpxPaths: z.array(z.string()).describe("Ordered list of local GPX file paths to join"),
+      name: z.string().optional().describe('Descriptive name for the final GPX, e.g. "castilleja-sanlucar-via-coria"'),
     },
-    async ({ gpxPaths }) => {
-      const outPath = await joinGpxFiles(gpxPaths);
+    async ({ gpxPaths, name = "" }) => {
+      const outPath = await joinGpxFiles(gpxPaths, name);
       return {
         content: [
           {

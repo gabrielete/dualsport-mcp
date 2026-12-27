@@ -73,8 +73,14 @@ export function gpxOutputDir(): string {
     : `${process.env.HOME}/gpx`;
 }
 
-export function newGpxPath(tag = "route"): string {
-  return path.join(gpxOutputDir(), `dualsport_${tag}_${Date.now()}.gpx`);
+function slugify(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+export function newGpxPath(name = ""): string {
+  const slug = name ? slugify(name) + "_" : "";
+  return path.join(gpxOutputDir(), `${slug}${Date.now()}.gpx`);
 }
 
 export function gpxUrl(filePath: string): string {
@@ -92,7 +98,8 @@ export function scheduleDelete(filePath: string): void {
 export async function cropGpxFile(
   gpxPath: string,
   from: TrackPoint,
-  to: TrackPoint
+  to: TrackPoint,
+  name = ""
 ): Promise<string> {
   const text = await readFile(gpxPath, "utf8");
   const pts = parseTrackPoints(text);
@@ -101,13 +108,13 @@ export async function cropGpxFile(
   const toIdx = nearestIdx(pts, to, fromIdx);
   const cropped = pts.slice(fromIdx, toIdx + 1);
   process.stderr.write(`cropGpx: ${pts.length} pts → kept ${cropped.length} (idx ${fromIdx}–${toIdx})\n`);
-  const outPath = newGpxPath("crop");
-  await writeFile(outPath, buildGpx(cropped));
+  const outPath = newGpxPath(name);
+  await writeFile(outPath, buildGpx(cropped, name || "dualsport"));
   scheduleDelete(outPath);
   return outPath;
 }
 
-export async function joinGpxFiles(gpxPaths: string[]): Promise<string> {
+export async function joinGpxFiles(gpxPaths: string[], name = ""): Promise<string> {
   const all: TrackPoint[] = [];
   for (const p of gpxPaths) {
     const pts = parseTrackPoints(await readFile(p, "utf8"));
@@ -115,8 +122,8 @@ export async function joinGpxFiles(gpxPaths: string[]): Promise<string> {
     process.stderr.write(`joinGpx: ${p} → ${pts.length} pts\n`);
     all.push(...pts);
   }
-  const outPath = newGpxPath("joined");
-  await writeFile(outPath, buildGpx(all));
+  const outPath = newGpxPath(name);
+  await writeFile(outPath, buildGpx(all, name || "dualsport"));
   scheduleDelete(outPath);
   process.stderr.write(`joinGpx: wrote ${all.length} total pts to ${outPath}\n`);
   return outPath;
